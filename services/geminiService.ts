@@ -1,5 +1,4 @@
-import { GoogleGenAI, Type } from "@google/genai";
-import { TimerMode, AIResponse } from '../types';
+import { TimerMode, type AIResponse } from "../types";
 
 const WORK_QUOTES = [
   "专注当下，成就未来。",
@@ -29,61 +28,59 @@ const BREAK_QUOTES = [
   "闭上眼睛，听一首喜欢的歌。"
 ];
 
-const getRandomQuote = (mode: TimerMode): AIResponse => {
+function localQuote(mode: TimerMode): AIResponse {
   const list = mode === TimerMode.WORK ? WORK_QUOTES : BREAK_QUOTES;
-  const message = list[Math.floor(Math.random() * list.length)];
-  return { message };
-};
+  return { message: list[Math.floor(Math.random() * list.length)]! };
+}
 
-const getClient = () => {
-    const apiKey = process.env.API_KEY;
-    // Gracefully handle missing key without warning logs visible to user
-    if (!apiKey) {
-        return null;
-    }
-    return new GoogleGenAI({ apiKey });
-};
+// Restrict the public build setting to plain same-origin path segments.
+// In particular, reject authority, escapes, dot segments, query and fragment.
+export function validEndpoint(path: unknown): path is string {
+  return typeof path === 'string' && /^\/[\w-]+(?:\/[\w-]+)*\/?$/.test(path);
+}
 
-export const fetchMotivation = async (mode: TimerMode): Promise<AIResponse> => {
-  const ai = getClient();
-  
-  // Fallback to local quotes if no API client available
-  if (!ai) {
-    return getRandomQuote(mode);
-  }
-
-  const isWork = mode === TimerMode.WORK;
-  
-  // Different prompts based on context
-  const prompt = isWork
-    ? "Give me a short, powerful, motivating quote about focus, discipline, or hard work in Chinese. Return a JSON object with 'message' and optional 'author'."
-    : "Give me a short, friendly, and energetic reminder to stand up, stretch, drink water, or walk around in Chinese. It should feel like a caring friend. Return a JSON object with 'message'.";
-
+export function parseAIResponse(text: string): AIResponse | null {
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-                message: { type: Type.STRING },
-                author: { type: Type.STRING }
-            },
-            required: ['message']
-        }
-      }
-    });
-
-    const text = response.text;
-    if (!text) return getRandomQuote(mode);
-    
-    return JSON.parse(text) as AIResponse;
-
-  } catch (error) {
-    // Silently fail to local quotes on error
-    console.error("AI fetch failed, using local fallback");
-    return getRandomQuote(mode);
+    const raw: unknown = JSON.parse(text);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !('message' in raw)) return null;
+    if (typeof raw.message !== 'string') return null;
+    const message = raw.message.trim();
+    if (!message || message.length > 200) return null;
+    if (!('author' in raw)) return { message };
+    if (typeof raw.author !== 'string') return null;
+    const author = raw.author.trim();
+    return author && author.length <= 60 ? { message, author } : null;
+  } catch {
+    return null;
   }
-};
+}
+
+export async function fetchMotivation(mode: TimerMode, signal: AbortSignal): Promise<AIResponse> {
+  const endpoint: unknown = import.meta.env.VITE_GEMINI_PROXY_URL;
+  if (!validEndpoint(endpoint) || signal.aborted) return localQuote(mode);
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener('abort', abort);
+  const timeout = setTimeout(abort, 6000);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      mode: 'same-origin',
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+      signal: controller.signal,
+    });
+    if (response.ok) {
+      const data = parseAIResponse(await response.text());
+      if (data && !controller.signal.aborted) return data;
+    }
+  } catch {
+    // Network, cancellation and parse failures all use the local library.
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', abort);
+  }
+  return localQuote(mode);
+}
