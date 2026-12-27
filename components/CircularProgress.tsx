@@ -1,52 +1,11 @@
-import React from 'react';
-
-interface CircularProgressProps {
-  radius: number;
-  stroke: number;
-  progress: number; // 0 to 100
-  color: string;
-}
-
-export const CircularProgress: React.FC<CircularProgressProps> = ({ 
-  radius, 
-  stroke, 
-  progress,
-  color 
-}) => {
-  const normalizedRadius = radius - stroke * 2;
-  const circumference = normalizedRadius * 2 * Math.PI;
-  const strokeDashoffset = circumference - (progress / 100) * circumference;
-
+export function CircularProgress({ progress }: { progress: number }) {
+  const value = Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
   return (
-    <div className="relative flex items-center justify-center">
-      <svg
-        height={radius * 2}
-        width={radius * 2}
-        className="transform -rotate-90 transition-all duration-500 ease-in-out"
-      >
-        {/* Background Circle */}
-        <circle
-          stroke="#334155"
-          strokeWidth={stroke}
-          fill="transparent"
-          r={normalizedRadius}
-          cx={radius}
-          cy={radius}
-        />
-        {/* Progress Circle */}
-        <circle
-          stroke={color}
-          strokeWidth={stroke}
-          strokeDasharray={circumference + ' ' + circumference}
-          style={{ strokeDashoffset }}
-          strokeLinecap="round"
-          fill="transparent"
-          r={normalizedRadius}
-          cx={radius}
-          cy={radius}
-          className="transition-all duration-1000 ease-linear"
-        />
-      </svg>
-    </div>
+    <svg viewBox="0 0 240 240" aria-hidden="true" fill="none" strokeWidth="6">
+      <circle cx="120" cy="120" r="114" stroke="#39465e" />
+      <circle cx="120" cy="120" r="114" stroke="currentColor" strokeLinecap="round"
+        pathLength="100" strokeDasharray="100" strokeDashoffset={100 - value}
+        transform="rotate(-90 120 120)" />
+    </svg>
   );
-};
+}
