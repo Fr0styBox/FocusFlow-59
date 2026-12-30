@@ -56,7 +56,9 @@ describe('timer settings keyboard and focus behavior', () => {
     expect(screen.getByRole('heading', { name: '偏好设置' })).toBeTruthy();
 
     fireEvent.change(document.getElementById('work')!, { target: { value: '25' } });
-    await user.click(screen.getByRole('button', { name: '保存设置' }));
+    const saveButton = screen.getByRole('button', { name: '保存设置' });
+    saveButton.focus();
+    await user.keyboard('{Enter}');
 
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('heading', { name: '偏好设置' })).toBeNull();
@@ -64,7 +66,7 @@ describe('timer settings keyboard and focus behavior', () => {
     expect(document.activeElement).toBe(toggle);
   });
 
-  it('returns focus to the toggle after Cancel', async () => {
+  it('returns focus to the toggle after keyboard activation of Cancel', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -72,10 +74,40 @@ describe('timer settings keyboard and focus behavior', () => {
     await user.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
 
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    const cancelButton = screen.getByRole('button', { name: '取消' });
+    cancelButton.focus();
+    await user.keyboard('{Enter}');
 
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(toggle);
+  });
+
+  it.each([
+    ['work', ''],
+    ['work', '0'],
+    ['work', '2.5'],
+    ['break', ''],
+    ['break', '0'],
+    ['break', '2.5'],
+  ])('does not save or close when %s is %j', async (field, value) => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const toggle = getToggle();
+    await user.click(toggle);
+    const input = document.getElementById(field) as HTMLInputElement;
+    fireEvent.change(input, { target: { value } });
+    await user.click(screen.getByRole('button', { name: '保存设置' }));
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('heading', { name: '偏好设置' })).toBeTruthy();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.value).toBe(value);
+    expect(document.activeElement).toBe(input);
+
+    await user.keyboard('{Escape}');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText('50:00')).toBeTruthy();
   });
 
   it('cancels the draft on Escape without saving and returns focus to the toggle', async () => {

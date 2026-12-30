@@ -49,8 +49,8 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
   onSave,
   onCancel,
 }) => {
-  const [work, setWork] = useState(initialWork);
-  const [breakTime, setBreakTime] = useState(initialBreak);
+  const [workDraft, setWorkDraft] = useState(String(initialWork));
+  const [breakDraft, setBreakDraft] = useState(String(initialBreak));
   const [sound, setSound] = useState(initialSound);
   const [autoStartBreak, setAutoStartBreak] = useState(initialAutoStartBreak);
   const [autoStartWork, setAutoStartWork] = useState(initialAutoStartWork);
@@ -58,13 +58,23 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
   const workInputRef = useRef<HTMLInputElement>(null);
   const breakInputRef = useRef<HTMLInputElement>(null);
 
+  const parseMinutes = (raw: string, min: number, max: number): number | null => {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const value = Number(trimmed);
+    if (!Number.isInteger(value) || value < min || value > max) return null;
+    return value;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: { work?: string; break?: string } = {};
-    if (!Number.isFinite(work) || work < 1 || work > 120) {
+    const work = parseMinutes(workDraft, 1, 120);
+    const breakTime = parseMinutes(breakDraft, 1, 60);
+    if (work === null) {
       nextErrors.work = '专注时长需在 1 到 120 分钟之间。';
     }
-    if (!Number.isFinite(breakTime) || breakTime < 1 || breakTime > 60) {
+    if (breakTime === null) {
       nextErrors.break = '休息时长需在 1 到 60 分钟之间。';
     }
     setErrors(nextErrors);
@@ -76,11 +86,12 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
       breakInputRef.current?.focus();
       return;
     }
+    if (work === null || breakTime === null) return;
     onSave({
-        work, 
-        breakTime, 
-        sound, 
-        autoStartBreak, 
+        work,
+        breakTime,
+        sound,
+        autoStartBreak,
         autoStartWork
     });
   };
@@ -106,11 +117,11 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                 id="work"
                 min="1"
                 max="120"
-                value={work}
+                value={workDraft}
                 aria-invalid={errors.work ? true : undefined}
                 aria-describedby={errors.work ? 'work-error' : undefined}
                 onChange={(e) => {
-                  setWork(Math.max(1, parseInt(e.target.value) || 0));
+                  setWorkDraft(e.target.value);
                   if (errors.work) setErrors((prev) => ({ ...prev, work: undefined }));
                 }}
                 className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-center font-mono focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -129,11 +140,11 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                 id="break"
                 min="1"
                 max="60"
-                value={breakTime}
+                value={breakDraft}
                 aria-invalid={errors.break ? true : undefined}
                 aria-describedby={errors.break ? 'break-error' : undefined}
                 onChange={(e) => {
-                  setBreakTime(Math.max(1, parseInt(e.target.value) || 0));
+                  setBreakDraft(e.target.value);
                   if (errors.break) setErrors((prev) => ({ ...prev, break: undefined }));
                 }}
                 className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-center font-mono focus:ring-1 focus:ring-pink-500 focus:outline-none"
